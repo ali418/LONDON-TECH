@@ -36,6 +36,15 @@ module.exports = (sequelize) => {
         min: 0,
       },
     },
+    // Baseline USD equivalents (to adjust UGX prices cleanly on daily rate changes)
+    price_usd: {
+      type: DataTypes.DECIMAL(12, 4),
+      allowNull: true,
+    },
+    cost_usd: {
+      type: DataTypes.DECIMAL(12, 4),
+      allowNull: true,
+    },
 
     // Using fields that exist in the actual database schema
     stock: {

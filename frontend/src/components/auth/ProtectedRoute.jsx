@@ -67,11 +67,11 @@ const ProtectedRoute = ({ children, path = null, requiredRole = null, adminOnly 
     
     // Define permissions for each role
     const permissions = {
-      manager: ['/dashboard', '/products', '/categories', '/sales', '/pos', '/invoices', '/customers', '/inventory', '/reports', '/settings', '/profile'],
-      cashier: ['/dashboard', '/pos', '/sales', '/customers', '/profile'],
-      storekeeper: ['/dashboard', '/products', '/categories', '/inventory', '/profile'],
-      accountant: ['/dashboard', '/sales', '/invoices', '/customers', '/reports', '/profile'],
-      staff: ['/dashboard', '/profile']
+      manager: ['/dashboard', '/products', '/categories', '/rate-calculation', '/sales', '/pos', '/invoices', '/customers', '/inventory', '/reports', '/settings', '/profile', '/expenses'],
+      cashier: ['/dashboard', '/pos', '/sales', '/customers', '/profile', '/expenses'],
+      storekeeper: ['/dashboard', '/products', '/categories', '/inventory', '/profile', '/expenses'],
+      accountant: ['/dashboard', '/rate-calculation', '/sales', '/invoices', '/customers', '/reports', '/profile', '/expenses'],
+      staff: ['/dashboard', '/profile', '/expenses']
     };
     
     // Check exact match first

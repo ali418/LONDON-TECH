@@ -31,6 +31,7 @@ const Products = lazy(() => import('./pages/products/Products'));
 const ProductForm = lazy(() => import('./pages/products/ProductForm'));
 const ProductView = lazy(() => import('./pages/products/ProductView')); // Import ProductView
 const Categories = lazy(() => import('./pages/products/Categories'));
+const RateCalculation = lazy(() => import('./pages/products/RateCalculation'));
 // Online pages
 const OnlineProducts = lazy(() => import('./pages/online/OnlineProducts'));
 const OnlineOrders = lazy(() => import('./pages/online/OnlineOrders'));
@@ -402,6 +403,7 @@ const App = () => {
               <Route path="/online-orders" element={<ProtectedRoute path="/online-orders"><Suspense fallback={<LoadingFallback />}><OnlineOrders /></Suspense></ProtectedRoute>} />
               {/* Removed protected route for /online-store; now public above */}
               <Route path="/categories" element={<ProtectedRoute path="/categories"><Suspense fallback={<LoadingFallback />}><Categories /></Suspense></ProtectedRoute>} />
+              <Route path="/rate-calculation" element={<ProtectedRoute path="/rate-calculation"><Suspense fallback={<LoadingFallback />}><RateCalculation /></Suspense></ProtectedRoute>} />
               <Route path="/pos" element={<ProtectedRoute path="/pos"><Suspense fallback={<LoadingFallback />}><POS /></Suspense></ProtectedRoute>} />
               <Route path="/sales" element={<ProtectedRoute path="/sales"><Suspense fallback={<LoadingFallback />}><Sales /></Suspense></ProtectedRoute>} />
               <Route path="/sales/:id" element={<ProtectedRoute path="/sales/:id"><Suspense fallback={<LoadingFallback />}><SaleDetails /></Suspense></ProtectedRoute>} />

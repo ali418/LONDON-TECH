@@ -80,8 +80,10 @@ exports.salesReport = async (req, res, next) => {
       // Calculate real cost from sale items (only use cost if explicitly set)
       if (sale.items && sale.items.length > 0) {
         sale.items.forEach(item => {
-          // Only use cost if explicitly set - don't fall back to price
-          const costRaw = item.Product?.cost;
+          // Prefer historical cost snapshot saved at sale time; fall back to Product.cost for older sales
+          const costRaw = (item.costPrice !== null && item.costPrice !== undefined && item.costPrice !== '')
+            ? item.costPrice
+            : item.Product?.cost;
           const hasCost = costRaw !== null && costRaw !== undefined && costRaw !== '';
           const itemCost = hasCost ? parseFloat(costRaw) : 0;
           const qty = parseInt(item.quantity) || 0;

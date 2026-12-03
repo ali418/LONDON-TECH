@@ -22,6 +22,11 @@ module.exports = (sequelize) => {
         min: 0,
       },
     },
+    costPrice: {
+      type: DataTypes.DECIMAL(10, 2),
+      field: 'cost_price',
+      allowNull: true,
+    },
     discount: {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: false,

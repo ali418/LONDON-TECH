@@ -216,9 +216,9 @@ const SaleDetails = () => {
         {/* Left: Logo */}
         <div style={{display:'flex',alignItems:'center',gap:12}}>
           <div>
-            <div style={{fontSize:18,fontWeight:800,color:G}}>Najeeda Store</div>
-            <div style={{fontSize:14,fontWeight:700,color:GM}}>متجر نجيده</div>
-            <div style={{fontSize:11,color:'#6B7280'}}>جودة تستحقها، تجربة تثق بها</div>
+            <div style={{fontSize:18,fontWeight:800,color:G}}>London Tech</div>
+            <div style={{fontSize:14,fontWeight:700,color:GM}}>لندن أستور</div>
+            <div style={{fontSize:11,color:'#6B7280'}}>QUALITY &amp; TRUST • جودة تستحقها</div>
           </div>
           <img src={logo} alt="logo" style={{width:64,height:64,objectFit:'contain'}}/>
         </div>

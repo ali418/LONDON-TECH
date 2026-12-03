@@ -46,6 +46,7 @@ import {
   SupervisorAccount as UsersIcon,
   Refresh as RefreshIcon,
   MoneyOff as MoneyOffIcon,
+  Calculate as CalculateIcon,
 } from '@mui/icons-material';
 import { useDispatch, useSelector } from 'react-redux';
 import { selectStoreSettings } from '../../redux/slices/settingsSlice';
@@ -335,10 +336,10 @@ const MainLayout = () => {
     
     // Define permissions for each role
     const permissions = {
-  manager: ['/dashboard', '/products', '/categories', '/sales', '/pos', '/invoices', '/customers', '/inventory', '/reports', '/settings', '/profile', '/online-products', '/online-orders', '/expenses'],
+  manager: ['/dashboard', '/products', '/categories', '/rate-calculation', '/sales', '/pos', '/invoices', '/customers', '/inventory', '/reports', '/settings', '/profile', '/expenses'],
   cashier: ['/dashboard', '/pos', '/sales', '/customers', '/profile', '/expenses'],
-  storekeeper: ['/dashboard', '/products', '/categories', '/inventory', '/profile', '/online-products', '/expenses'],
-  accountant: ['/dashboard', '/sales', '/invoices', '/customers', '/reports', '/profile', '/online-orders', '/expenses'],
+  storekeeper: ['/dashboard', '/products', '/categories', '/inventory', '/profile', '/expenses'],
+  accountant: ['/dashboard', '/rate-calculation', '/sales', '/invoices', '/customers', '/reports', '/profile', '/expenses'],
   staff: ['/dashboard', '/profile', '/expenses']
     };
     
@@ -350,6 +351,7 @@ const MainLayout = () => {
     { text: t('dashboard:dashboard'), icon: <DashboardIcon />, path: '/dashboard' },
     { text: t('products:products'), icon: <InventoryIcon />, path: '/products' },
     { text: t('products:categories'), icon: <CategoryIcon />, path: '/categories' },
+    { text: t('common:rateCalculation', { defaultValue: 'حساب سعر الصرف' }), icon: <CalculateIcon />, path: '/rate-calculation' },
     { text: t('sales:pos'), icon: <PointOfSaleIcon />, path: '/pos' },
     { text: t('sales:sales'), icon: <ShoppingCartIcon />, path: '/sales' },
     { text: t('sales:invoices'), icon: <ReceiptIcon />, path: '/invoices' },
@@ -358,8 +360,6 @@ const MainLayout = () => {
     { text: t('inventory:inventory'), icon: <InventoryIcon sx={{ transform: 'rotate(90deg)' }} />, path: '/inventory' },
     { text: t('reports:reports'), icon: <BarChartIcon />, path: '/reports' },
     { text: t('settings'), icon: <SettingsIcon />, path: '/settings' },
-    { text: t('common:onlineOrders', { defaultValue: 'الطلبات الإلكترونية' }), icon: <ShoppingCartIcon />, path: '/online-orders' },
-    { text: t('common:onlineProducts', { defaultValue: 'المنتجات الإلكترونية' }), icon: <InventoryIcon />, path: '/online-products' },
     { text: 'المنصرفات', icon: <MoneyOffIcon />, path: '/expenses' },
   ];
 

@@ -12,6 +12,30 @@ const productController = require('../controllers/product.controller');
 router.get('/', productController.getAllProducts);
 
 /**
+ * @route GET /api/v1/products/exchange-rate
+ * @desc Get USD/UGX exchange rate info and product valuations
+ * @access Private
+ */
+router.get('/exchange-rate', productController.getExchangeRateInfo);
+
+/**
+ * @route POST /api/v1/products/exchange-rate/apply
+ * @desc Recalculate all product UGX prices using new USD rate
+ * @access Private
+ */
+router.post(
+  '/exchange-rate/apply',
+  [
+    body('newRate').toFloat().isFloat({ gt: 0 }).withMessage('New USD rate must be greater than 0'),
+    body('previousRate').optional({ nullable: true, checkFalsy: true }).toFloat().isFloat({ gt: 0 }),
+    body('roundingStep').optional().toInt().isInt({ min: 1 }),
+    body('overrideBaseline').optional().isBoolean(),
+    validateRequest,
+  ],
+  productController.applyExchangeRate
+);
+
+/**
  * @route GET /api/v1/products/:id
  * @desc Get product by ID
  * @access Public

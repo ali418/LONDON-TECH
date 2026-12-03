@@ -1,4 +1,54 @@
-﻿const { Product, Inventory } = require('../models');
+const { Product, Inventory, Setting, sequelize } = require('../models');
+
+const roundToStep = (value, step = 1) => {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  const s = Number(step);
+  if (!Number.isFinite(s) || s <= 1) return Math.round(num);
+  return Math.round(num / s) * s;
+};
+
+const parseRateHistory = (raw) => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const getProductStockQty = (product) => {
+  if (Array.isArray(product.inventoryItems) && product.inventoryItems.length > 0) {
+    return product.inventoryItems.reduce((sum, inv) => sum + (parseInt(inv.quantity, 10) || 0), 0);
+  }
+  return parseInt(product.stock, 10) || 0;
+};
+
+const syncUsdBaseline = async (payload, existingProduct = null) => {
+  try {
+    const settings = await Setting.findOne();
+    const rate = settings?.usd_exchange_rate ? Number(settings.usd_exchange_rate) : 0;
+    if (!(rate > 0)) return;
+
+    if (payload.price !== undefined && payload.price !== null && payload.price_usd === undefined) {
+      const p = Number(payload.price);
+      if (Number.isFinite(p) && p >= 0) {
+        payload.price_usd = Number((p / rate).toFixed(4));
+      }
+    }
+    if (payload.cost !== undefined && payload.cost !== null && payload.cost !== '' && payload.cost_usd === undefined) {
+      const c = Number(payload.cost);
+      if (Number.isFinite(c) && c >= 0) {
+        payload.cost_usd = Number((c / rate).toFixed(4));
+      }
+    } else if (existingProduct && payload.cost === null) {
+      payload.cost_usd = null;
+    }
+  } catch (err) {
+    console.warn('Warning: failed to sync USD baseline:', err.message || err);
+  }
+};
 
 /**
  * Get all products
@@ -90,6 +140,8 @@ exports.createProduct = async (req, res, next) => {
       req.body.is_generated_barcode = false;
     }
 
+    await syncUsdBaseline(req.body);
+
     const product = await Product.create(req.body);
 
     return res.status(201).json({
@@ -150,6 +202,8 @@ exports.updateProduct = async (req, res, next) => {
         }
       }
     }
+
+    await syncUsdBaseline(req.body, product);
 
     await product.update(req.body);
 
@@ -228,6 +282,212 @@ exports.deleteProduct = async (req, res, next) => {
       message: 'Product deleted successfully',
     });
   } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get current USD -> UGX exchange rate info, products, and inventory valuation
+ * @route GET /api/v1/products/exchange-rate
+ */
+exports.getExchangeRateInfo = async (req, res, next) => {
+  try {
+    let settings = await Setting.findOne();
+    if (!settings) {
+      settings = await Setting.create({});
+    }
+
+    const products = await Product.findAll({
+      include: [{ model: Inventory, as: 'inventoryItems', attributes: ['id', 'quantity'] }],
+      order: [['id', 'ASC']],
+    });
+
+    let inventoryCostValue = 0;
+    let inventorySaleValue = 0;
+    let totalStockUnits = 0;
+
+    const productList = products.map((p) => {
+      const stockQty = getProductStockQty(p);
+      const price = parseFloat(p.price || 0);
+      const cost = p.cost !== null && p.cost !== undefined && p.cost !== '' ? parseFloat(p.cost) : null;
+      const effectiveCost = cost !== null ? cost : price;
+
+      totalStockUnits += stockQty;
+      inventoryCostValue += effectiveCost * stockQty;
+      inventorySaleValue += price * stockQty;
+
+      return {
+        id: p.id,
+        name: p.name,
+        name_ar: p.name_ar,
+        category: p.category,
+        barcode: p.barcode,
+        price,
+        cost,
+        price_usd: p.price_usd !== null && p.price_usd !== undefined ? parseFloat(p.price_usd) : null,
+        cost_usd: p.cost_usd !== null && p.cost_usd !== undefined ? parseFloat(p.cost_usd) : null,
+        stock: stockQty,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        currentRate: settings.usd_exchange_rate ? parseFloat(settings.usd_exchange_rate) : null,
+        previousRate: settings.previous_usd_rate ? parseFloat(settings.previous_usd_rate) : null,
+        rateUpdatedAt: settings.rate_updated_at || null,
+        rateHistory: parseRateHistory(settings.rate_history),
+        productsCount: productList.length,
+        totalStockUnits,
+        inventoryCostValue,
+        inventorySaleValue,
+        products: productList,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Recalculate all products' UGX cost & selling prices based on today's USD rate.
+ * Does NOT alter completed sales or past invoices.
+ * @route POST /api/v1/products/exchange-rate/apply
+ */
+exports.applyExchangeRate = async (req, res, next) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const newRate = parseFloat(req.body.newRate);
+    const requestedPrevRate = req.body.previousRate !== undefined && req.body.previousRate !== null && req.body.previousRate !== ''
+      ? parseFloat(req.body.previousRate)
+      : null;
+    const roundingStep = req.body.roundingStep ? parseInt(req.body.roundingStep, 10) : 1;
+    const overrideBaseline = Boolean(req.body.overrideBaseline);
+
+    if (!Number.isFinite(newRate) || newRate <= 0) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'يرجى إدخال سعر دولار صحيح أكبر من صفر',
+      });
+    }
+
+    let settings = await Setting.findOne({ transaction });
+    if (!settings) {
+      settings = await Setting.create({}, { transaction });
+    }
+
+    const savedRate = settings.usd_exchange_rate ? parseFloat(settings.usd_exchange_rate) : null;
+    const baseRate = (requestedPrevRate && Number.isFinite(requestedPrevRate) && requestedPrevRate > 0)
+      ? requestedPrevRate
+      : savedRate;
+
+    if (!baseRate || baseRate <= 0) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'يرجى إدخال سعر الدولار المرجعي السابق لحساب الأسعار الجديدة',
+      });
+    }
+
+    const products = await Product.findAll({
+      include: [{ model: Inventory, as: 'inventoryItems', attributes: ['id', 'quantity'] }],
+      transaction,
+    });
+
+    let oldInventoryCostValue = 0;
+    let oldInventorySaleValue = 0;
+    let newInventoryCostValue = 0;
+    let newInventorySaleValue = 0;
+    let updatedCount = 0;
+
+    for (const product of products) {
+      const stockQty = getProductStockQty(product);
+      const oldPrice = parseFloat(product.price || 0);
+      const hasCost = product.cost !== null && product.cost !== undefined && product.cost !== '';
+      const oldCost = hasCost ? parseFloat(product.cost) : null;
+
+      oldInventoryCostValue += (oldCost !== null ? oldCost : oldPrice) * stockQty;
+      oldInventorySaleValue += oldPrice * stockQty;
+
+      // Determine stable USD baseline
+      const hasSavedPriceUsd = product.price_usd !== null && product.price_usd !== undefined && Number(product.price_usd) > 0;
+      const priceUsd = (!overrideBaseline && hasSavedPriceUsd)
+        ? parseFloat(product.price_usd)
+        : Number((oldPrice / baseRate).toFixed(4));
+
+      const hasSavedCostUsd = product.cost_usd !== null && product.cost_usd !== undefined && Number(product.cost_usd) >= 0;
+      let costUsd = null;
+      if (oldCost !== null) {
+        costUsd = (!overrideBaseline && hasSavedCostUsd)
+          ? parseFloat(product.cost_usd)
+          : Number((oldCost / baseRate).toFixed(4));
+      }
+
+      const newPrice = roundToStep(priceUsd * newRate, roundingStep);
+      const newCost = costUsd !== null ? roundToStep(costUsd * newRate, roundingStep) : null;
+
+      await product.update(
+        {
+          price: newPrice,
+          cost: newCost,
+          price_usd: priceUsd,
+          cost_usd: costUsd,
+        },
+        { transaction }
+      );
+
+      newInventoryCostValue += (newCost !== null ? newCost : newPrice) * stockQty;
+      newInventorySaleValue += newPrice * stockQty;
+      updatedCount += 1;
+    }
+
+    const history = parseRateHistory(settings.rate_history);
+    const now = new Date();
+    const newEntry = {
+      id: Date.now(),
+      date: now.toISOString(),
+      previousRate: baseRate,
+      newRate,
+      roundingStep,
+      productsUpdated: updatedCount,
+      oldInventoryCostValue,
+      newInventoryCostValue,
+      oldInventorySaleValue,
+      newInventorySaleValue,
+      changedBy: req.user?.fullName || req.user?.username || 'Admin',
+    };
+    const updatedHistory = [newEntry, ...history].slice(0, 50);
+
+    await settings.update(
+      {
+        usd_exchange_rate: newRate,
+        previous_usd_rate: baseRate,
+        rate_updated_at: now,
+        rate_history: JSON.stringify(updatedHistory),
+      },
+      { transaction }
+    );
+
+    await transaction.commit();
+
+    return res.status(200).json({
+      success: true,
+      message: 'تم تحديث أسعار المنتجات وقيمة المخزون بنجاح وفق سعر الدولار الجديد',
+      data: {
+        currentRate: newRate,
+        previousRate: baseRate,
+        rateUpdatedAt: now.toISOString(),
+        productsUpdated: updatedCount,
+        oldInventoryCostValue,
+        newInventoryCostValue,
+        oldInventorySaleValue,
+        newInventorySaleValue,
+        rateHistory: updatedHistory,
+      },
+    });
+  } catch (error) {
+    await transaction.rollback();
     next(error);
   }
 };

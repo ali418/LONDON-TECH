@@ -146,6 +146,7 @@ exports.createSale = async (req, res, next) => {
         productId: item.productId,
         quantity: item.quantity,
         unitPrice,
+        costPrice: product.cost !== null && product.cost !== undefined ? product.cost : null,
         discount,
         subtotal: itemSubtotal,
         // notes field removed as it doesn't exist in the database
@@ -213,6 +214,7 @@ exports.createSale = async (req, res, next) => {
         productId: item.productId, // Use actual integer product ID to match DB schema
         quantity: item.quantity,
         unitPrice: item.unitPrice,
+        costPrice: item.costPrice,
         discount: item.discount,
         subtotal: item.subtotal,
         totalPrice: item.subtotal,

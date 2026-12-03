@@ -402,6 +402,31 @@ const apiService = {
     }
   },
 
+  // Exchange Rate Calculation (USD -> UGX)
+  getExchangeRateInfo: async () => {
+    try {
+      const response = await axiosInstance.get('/products/exchange-rate');
+      return response.data?.data || {};
+    } catch (error) {
+      console.error('Error fetching exchange rate info:', error);
+      error.userMessage = error.friendlyMessage || 'Failed to load exchange rate info. Please try again later.';
+      throw error;
+    }
+  },
+
+  applyExchangeRate: async (payload) => {
+    try {
+      const response = await axiosInstance.post('/products/exchange-rate/apply', payload);
+      apiCache.invalidate('products');
+      apiCache.invalidate('inventory');
+      return response.data?.data || {};
+    } catch (error) {
+      console.error('Error applying exchange rate:', error);
+      error.userMessage = error.friendlyMessage || 'Failed to update prices by exchange rate.';
+      throw error;
+    }
+  },
+
   // Categories
   getCategories: async () => {
     return createCachedRequest('categories', async () => {

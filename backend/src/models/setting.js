@@ -128,6 +128,23 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: true,
       defaultValue: 'Thank you for shopping with us!',
     },
+    // USD to UGX Exchange Rate settings
+    usd_exchange_rate: {
+      type: DataTypes.DECIMAL(14, 4),
+      allowNull: true,
+    },
+    previous_usd_rate: {
+      type: DataTypes.DECIMAL(14, 4),
+      allowNull: true,
+    },
+    rate_updated_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    rate_history: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
   }, {
     tableName: 'settings',
     timestamps: true,

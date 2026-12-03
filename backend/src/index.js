@@ -318,7 +318,7 @@ const PORT = process.env.PORT || process.env.BACKEND_PORT || 3002;
       let settingsRow = await Setting.findOne();
       if (!settingsRow) {
         await Setting.create({
-          store_name: 'Najeeda Store',
+          store_name: 'London Tech',
           currency_code: 'UGX',
           currency_symbol: 'UGX',
           language: 'ar',
@@ -341,6 +341,26 @@ const PORT = process.env.PORT || process.env.BACKEND_PORT || 3002;
       if (!results || results.length === 0) {
         await db.sequelize.query('ALTER TABLE "products" ADD COLUMN "image_url" VARCHAR(255);');
         console.log('Added image_url column to products table');
+      }
+
+      // Ensure USD baseline & exchange rate columns exist
+      const extraColumns = [
+        { table: 'products', col: 'price_usd', sql: 'ALTER TABLE "products" ADD COLUMN "price_usd" DECIMAL(12,4);' },
+        { table: 'products', col: 'cost_usd', sql: 'ALTER TABLE "products" ADD COLUMN "cost_usd" DECIMAL(12,4);' },
+        { table: 'sale_items', col: 'cost_price', sql: 'ALTER TABLE "sale_items" ADD COLUMN "cost_price" DECIMAL(10,2);' },
+        { table: 'settings', col: 'usd_exchange_rate', sql: 'ALTER TABLE "settings" ADD COLUMN "usd_exchange_rate" DECIMAL(14,4);' },
+        { table: 'settings', col: 'previous_usd_rate', sql: 'ALTER TABLE "settings" ADD COLUMN "previous_usd_rate" DECIMAL(14,4);' },
+        { table: 'settings', col: 'rate_updated_at', sql: 'ALTER TABLE "settings" ADD COLUMN "rate_updated_at" TIMESTAMPTZ;' },
+        { table: 'settings', col: 'rate_history', sql: 'ALTER TABLE "settings" ADD COLUMN "rate_history" TEXT;' },
+      ];
+      for (const item of extraColumns) {
+        const [colRes] = await db.sequelize.query(
+          `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${item.table}' AND column_name = '${item.col}';`
+        );
+        if (!colRes || colRes.length === 0) {
+          await db.sequelize.query(item.sql);
+          console.log(`Added ${item.col} column to ${item.table} table`);
+        }
       }
     } catch (columnError) {
       console.error('Error checking or adding columns:', columnError);
