@@ -32,15 +32,9 @@ const ProductForm = lazy(() => import('./pages/products/ProductForm'));
 const ProductView = lazy(() => import('./pages/products/ProductView')); // Import ProductView
 const Categories = lazy(() => import('./pages/products/Categories'));
 const RateCalculation = lazy(() => import('./pages/products/RateCalculation'));
-// Online pages
+// Online pages (admin only)
 const OnlineProducts = lazy(() => import('./pages/online/OnlineProducts'));
 const OnlineOrders = lazy(() => import('./pages/online/OnlineOrders'));
-const OnlineStore = lazy(() => import('./pages/online/OnlineStore'));
-const Cart = lazy(() => import('./pages/online/Cart'));
-const Checkout = lazy(() => import('./pages/online/Checkout'));
-const ProductDetails = lazy(() => import('./pages/online/ProductDetails'));
-const About = lazy(() => import('./pages/online/About'));
-const Contact = lazy(() => import('./pages/online/Contact'));
 const POS = lazy(() => import('./pages/sales/POS'));
 const Sales = lazy(() => import('./pages/sales/Sales'));
 const SaleDetails = lazy(() => import('./pages/sales/SaleDetails'));
@@ -346,8 +340,8 @@ const App = () => {
   // Use appropriate cache based on language direction
   const cache = (currentLanguage && currentLanguage.startsWith('ar')) ? cacheRtl : cacheLtr;
 
-  if (!cache) {
-    return null; // Loading state while cache is being created
+  if (!cache || !authChecked) {
+    return <SplashLoader />;
   }
 
   return (
@@ -373,22 +367,27 @@ const App = () => {
         <Routes>
             {/* Auth Routes */}
             <Route element={<AuthLayout />}>
-              <Route path="/login/admin" element={<Login />} />
+              <Route
+                path="/login/admin"
+                element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />}
+              />
               <Route path="/login" element={<Navigate to="/login/admin" replace />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
             </Route>
             
-            {/* Public Online Store - Homepage */}
-            <Route path="/" element={<Suspense fallback={<LoadingFallback />}><OnlineStore /></Suspense>} />
+            {/* Root & disabled online store routes -> redirect directly to Login (or Dashboard if authenticated) */}
+            <Route
+              path="/"
+              element={<Navigate to={isAuthenticated ? '/dashboard' : '/login/admin'} replace />}
+            />
             <Route path="/online-store" element={<Navigate to="/" replace />} />
-            <Route path="/cart" element={<Suspense fallback={<LoadingFallback />}><Cart /></Suspense>} />
-            <Route path="/checkout" element={<Suspense fallback={<LoadingFallback />}><Checkout /></Suspense>} />
-            <Route path="/product/:id" element={<Suspense fallback={<LoadingFallback />}><ProductDetails /></Suspense>} />
-            <Route path="/online-store/product/:id" element={<Navigate to="/product/:id" replace />} />
-            <Route path="/about" element={<Suspense fallback={<LoadingFallback />}><About /></Suspense>} />
-            <Route path="/contact" element={<Suspense fallback={<LoadingFallback />}><Contact /></Suspense>} />
-            {/* Backwards-compat alias */}
+            <Route path="/cart" element={<Navigate to="/" replace />} />
+            <Route path="/checkout" element={<Navigate to="/" replace />} />
+            <Route path="/product/:id" element={<Navigate to="/" replace />} />
+            <Route path="/online-store/product/:id" element={<Navigate to="/" replace />} />
+            <Route path="/about" element={<Navigate to="/" replace />} />
+            <Route path="/contact" element={<Navigate to="/" replace />} />
             <Route path="/online" element={<Navigate to="/" replace />} />
             
             {/* Main Routes - Wrapped with Suspense for lazy loading */}
