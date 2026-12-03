@@ -139,7 +139,6 @@ const InvoicePrint = forwardRef(({ invoice }, ref) => {
               <Typography variant="body2" sx={{ color: '#555', mb: 1 }}>
                 QUALITY &amp; TRUST | لندن أستور للإلكترونيات
               </Typography>
-              </Typography>
               <Box sx={{ color: '#666', fontSize: '11px' }}>
                 {storeSettings?.address && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
