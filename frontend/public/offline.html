@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>غير متصل - London Tech</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'IBM Plex Sans Arabic', 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #06152B 0%, #0C2C58 60%, #06152B 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #F4F7FB;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 2rem;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(226,40,44,0.35);
+      border-radius: 20px;
+      max-width: 400px;
+      backdrop-filter: blur(10px);
+    }
+    .icon { font-size: 5rem; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.8rem; color: #FFFFFF; margin-bottom: 0.75rem; }
+    p { color: rgba(244,247,251,0.75); line-height: 1.7; margin-bottom: 2rem; }
+    button {
+      background: linear-gradient(135deg, #E2282C, #B81D21);
+      color: #FFFFFF;
+      border: none;
+      padding: 0.8rem 2rem;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(226,40,44,0.4);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">📡</div>
+    <h1>لا يوجد اتصال بالإنترنت</h1>
+    <p>تعذّر الاتصال بنظام London Tech. تأكد من اتصالك بالإنترنت ثم حاول مجدداً.</p>
+    <button onclick="window.location.reload()">إعادة المحاولة</button>
+  </div>
+</body>
+</html>

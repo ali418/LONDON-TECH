@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 220" width="500" height="220">
+  <defs>
+    <linearGradient id="greenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1b5e35;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#3d9b66;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#d4aa2e;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#b8930a;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Letter N -->
+  <text x="20" y="175" font-family="Georgia, serif" font-size="190" font-weight="900" fill="url(#greenGrad)">N</text>
+
+  <!-- Leaf decoration -->
+  <ellipse cx="168" cy="42" rx="12" ry="30" fill="url(#greenGrad)" transform="rotate(-25 168 42)" />
+  <ellipse cx="178" cy="30" rx="8" ry="22" fill="#2e7d52" transform="rotate(-10 178 30)" />
+
+  <!-- Arabic text نجيدة -->
+  <text x="210" y="115" font-family="'Amiri', 'Arial', sans-serif" font-size="68" font-weight="700" fill="url(#goldGrad)" text-anchor="start">نجيدة</text>
+
+  <!-- English text NAJEEDA -->
+  <text x="210" y="175" font-family="Georgia, 'Times New Roman', serif" font-size="52" font-weight="900" fill="url(#goldGrad)" letter-spacing="4" text-anchor="start">NAJEEDA</text>
+
+  <!-- Diamond decorations -->
+  <polygon points="200,72 207,80 200,88 193,80" fill="url(#goldGrad)" />
+  <polygon points="348,72 355,80 348,88 341,80" fill="url(#goldGrad)" />
+</svg>

@@ -1,0 +1,549 @@
+const { Sale, SaleItem, Product, Inventory, Category, Customer } = require('../models');
+const { sequelize } = require('../models');
+const { Op } = require('sequelize');
+
+/**
+ * Generate sales report
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next middleware function
+ */
+exports.salesReport = async (req, res, next) => {
+  try {
+    const { startDate, endDate } = req.query;
+    
+    // Validate date range
+    if (!startDate || !endDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Start date and end date are required',
+      });
+    }
+    
+    // Parse dates
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999); // Include the entire end date
+    
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid date format',
+      });
+    }
+    
+    // Get sales within date range
+    const sales = await Sale.findAll({
+      where: {
+        [Op.and]: [
+          sequelize.where(sequelize.col('Sale.sale_date'), {
+            [Op.between]: [start, end],
+          }),
+          { status: 'completed' }, // Only include completed sales
+        ],
+      },
+      include: [
+        { model: Customer, as: 'customer' },
+        { 
+          model: SaleItem, 
+          as: 'items',
+          include: [{ model: Product }],
+        },
+      ],
+      order: [[sequelize.col('Sale.sale_date'), 'ASC']],
+    });
+    
+    // Calculate summary statistics
+    const totalSales = sales.length;
+    const totalRevenue = sales.reduce((sum, sale) => sum + parseFloat(sale.totalAmount), 0);
+    const totalItems = sales.reduce((sum, sale) => {
+      return sum + sale.items.reduce((itemSum, item) => itemSum + item.quantity, 0);
+    }, 0);
+    
+    // Group sales by date with real profit calculation
+    const salesByDate = {};
+    sales.forEach(sale => {
+      // Use sale_date field or fallback to saleDate getter
+      const saleDate = sale.get('sale_date') || sale.get('saleDate') || sale.saleDate;
+      const date = saleDate.toISOString().split('T')[0];
+      if (!salesByDate[date]) {
+        salesByDate[date] = {
+          date,
+          count: 0,
+          revenue: 0,
+          cost: 0,
+        };
+      }
+      salesByDate[date].count += 1;
+      salesByDate[date].revenue += parseFloat(sale.totalAmount || sale.get('total_amount') || 0);
+
+      // Calculate real cost from sale items (only use cost if explicitly set)
+      if (sale.items && sale.items.length > 0) {
+        sale.items.forEach(item => {
+          // Only use cost if explicitly set - don't fall back to price
+          const costRaw = item.Product?.cost;
+          const hasCost = costRaw !== null && costRaw !== undefined && costRaw !== '';
+          const itemCost = hasCost ? parseFloat(costRaw) : 0;
+          const qty = parseInt(item.quantity) || 0;
+          salesByDate[date].cost += itemCost * qty;
+        });
+      }
+    });
+    
+    // Convert to array and sort by date, compute profit
+    const dailySales = Object.values(salesByDate)
+      .sort((a, b) => new Date(a.date) - new Date(b.date))
+      .map(d => ({
+        ...d,
+        profit: d.revenue - d.cost,
+        profitMargin: d.revenue > 0 ? ((d.revenue - d.cost) / d.revenue) * 100 : 0,
+      }));
+    
+    return res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          totalSales,
+          totalRevenue,
+          totalItems,
+          startDate: start.toISOString().split('T')[0],
+          endDate: end.toISOString().split('T')[0],
+        },
+        dailySales,
+        sales,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Generate inventory status report
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next middleware function
+ */
+exports.inventoryStatusReport = async (req, res, next) => {
+  try {
+    const inventory = await Inventory.findAll({
+      include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'price', 'cost', 'category', 'barcode'] }],
+    });
+    
+    // Calculate summary statistics
+    const totalProducts = inventory.length;
+    const totalItems = inventory.reduce((sum, item) => sum + item.quantity, 0);
+    const lowStockItems = inventory.filter(item => item.quantity <= item.minStockLevel).length;
+
+    // Calculate total inventory values by cost price and sale price
+    const totalCostValue = inventory.reduce((sum, item) => {
+      if (!item.product) return sum;
+      const cost = parseFloat(item.product.cost || item.product.price || 0);
+      return sum + cost * item.quantity;
+    }, 0);
+
+    const totalSaleValue = inventory.reduce((sum, item) => {
+      if (!item.product) return sum;
+      const price = parseFloat(item.product.price || 0);
+      return sum + price * item.quantity;
+    }, 0);
+    
+    // Group by category (using product.category string field)
+    const inventoryByCategory = {};
+    inventory.forEach(item => {
+      // Check if product exists to avoid null reference error
+      if (!item.product) {
+        console.warn(`Product not found for inventory item ${item.id}`);
+        return; // Skip this item
+      }
+      
+      const categoryName = item.product.category || 'Uncategorized';
+      if (!inventoryByCategory[categoryName]) {
+        inventoryByCategory[categoryName] = {
+          category: categoryName,
+          productCount: 0,
+          totalQuantity: 0,
+          items: [],
+        };
+      }
+      inventoryByCategory[categoryName].productCount += 1;
+      inventoryByCategory[categoryName].totalQuantity += item.quantity;
+      inventoryByCategory[categoryName].items.push({
+        id: item.id,
+        productId: item.productId,
+        productName: item.product.name,
+        quantity: item.quantity,
+        minStockLevel: item.minStockLevel || item.get('min_quantity'),
+        isLowStock: item.quantity <= (item.minStockLevel || item.get('min_quantity')),
+      });
+    });
+    
+    // Convert to array
+    const categorySummary = Object.values(inventoryByCategory);
+    
+    return res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          totalProducts,
+          totalItems,
+          lowStockItems,
+          totalCostValue,
+          totalSaleValue,
+        },
+        categorySummary,
+        inventory,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Generate low stock report
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next middleware function
+ */
+exports.lowStockReport = async (req, res, next) => {
+  try {
+    const lowStockItems = await Inventory.findAll({
+      where: sequelize.literal('quantity <= min_quantity'),
+      include: [{ model: Product, as: 'product' }],
+      order: [['quantity', 'ASC']],
+    });
+    
+    return res.status(200).json({
+      success: true,
+      count: lowStockItems.length,
+      data: lowStockItems,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Generate top selling products report
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next middleware function
+ */
+exports.topSellingProductsReport = async (req, res, next) => {
+  try {
+    const { startDate, endDate, limit = 10 } = req.query;
+    
+    // Validate date range
+    if (!startDate || !endDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Start date and end date are required',
+      });
+    }
+    
+    // Parse dates
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999); // Include the entire end date
+    
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid date format',
+      });
+    }
+    
+    // Get top selling products
+    const topProducts = await SaleItem.findAll({
+      attributes: [
+        'productId',
+        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'totalQuantity'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.subtotal')), 'totalRevenue'],
+      ],
+      include: [
+        { 
+          model: Product,
+          attributes: ['id', 'name', 'price', 'cost', 'category'],
+        },
+        {
+          model: Sale,
+          attributes: [],
+          where: {
+            [Op.and]: [
+              sequelize.where(sequelize.col('Sale.sale_date'), {
+                [Op.between]: [start, end],
+              }),
+              { status: 'completed' },
+            ],
+          },
+        },
+      ],
+      group: ['productId', 'Product.id'],
+      order: [[sequelize.literal('SUM("SaleItem"."quantity")'), 'DESC']],
+      limit: parseInt(limit),
+    });
+    
+    // Map results with real profit calculation
+    const result = topProducts.map(item => {
+      const revenue = parseFloat(item.get('totalRevenue') || 0);
+      const qty = parseInt(item.get('totalQuantity') || 0);
+      // Only use cost if it's explicitly set (not null/undefined)
+      const costRaw = item.Product?.cost;
+      const hasCost = costRaw !== null && costRaw !== undefined && costRaw !== '';
+      const costPerUnit = hasCost ? parseFloat(costRaw) : null;
+      const totalCost = costPerUnit !== null ? costPerUnit * qty : null;
+      const profit = totalCost !== null ? revenue - totalCost : null;
+      const profitMargin = (profit !== null && revenue > 0) ? (profit / revenue) * 100 : null;
+      return {
+        productId: item.productId,
+        totalQuantity: qty,
+        totalRevenue: revenue,
+        totalCost,
+        profit,
+        profitMargin,
+        Product: item.Product,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: result.length,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Generate revenue report
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next middleware function
+ */
+exports.revenueReport = async (req, res, next) => {
+  try {
+    const { startDate, endDate, groupBy = 'day' } = req.query;
+    
+    // Validate date range
+    if (!startDate || !endDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Start date and end date are required',
+      });
+    }
+    
+    // Parse dates
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999); // Include the entire end date
+    
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid date format',
+      });
+    }
+    
+    // Validate groupBy parameter
+    const validGroupings = ['day', 'week', 'month'];
+    if (!validGroupings.includes(groupBy)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid groupBy parameter. Must be one of: day, week, month',
+      });
+    }
+    
+    // Define date format based on grouping (PostgreSQL)
+    let granularity;
+    let format;
+    switch (groupBy) {
+      case 'day':
+        granularity = 'day';
+        format = 'YYYY-MM-DD';
+        break;
+      case 'week':
+        granularity = 'week';
+        format = 'IYYY-IW'; // ISO week format
+        break;
+      case 'month':
+      default:
+        granularity = 'month';
+        format = 'YYYY-MM';
+        break;
+    }
+    const periodTrunc = sequelize.fn('date_trunc', granularity, sequelize.col('Sale.sale_date'));
+
+    // Get revenue data (PostgreSQL-friendly)
+    const revenueData = await Sale.findAll({
+      attributes: [
+        [periodTrunc, 'period_date'],
+        [sequelize.fn('TO_CHAR', periodTrunc, format), 'period'],
+        [sequelize.fn('COUNT', sequelize.col('Sale.id')), 'saleCount'],
+        [sequelize.fn('SUM', sequelize.col('Sale.total_amount')), 'revenue'],
+        [sequelize.fn('SUM', sequelize.col('Sale.subtotal')), 'subtotal'],
+        [sequelize.fn('SUM', sequelize.col('Sale.tax_amount')), 'tax'],
+        [sequelize.fn('SUM', sequelize.col('Sale.discount_amount')), 'discount'],
+      ],
+      where: {
+        [Op.and]: [
+          sequelize.where(sequelize.col('Sale.sale_date'), {
+            [Op.between]: [start, end],
+          }),
+          { status: 'completed' },
+        ],
+      },
+      group: ['period_date'],
+      order: [[sequelize.literal('period_date'), 'ASC']],
+    });
+    
+    // Calculate summary statistics
+    const totalSales = revenueData.reduce((sum, item) => sum + parseInt(item.dataValues.saleCount), 0);
+    const totalRevenue = revenueData.reduce((sum, item) => sum + parseFloat(item.dataValues.revenue), 0);
+    const totalTax = revenueData.reduce((sum, item) => sum + parseFloat(item.dataValues.tax), 0);
+    const totalDiscount = revenueData.reduce((sum, item) => sum + parseFloat(item.dataValues.discount), 0);
+    
+    return res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          totalSales,
+          totalRevenue,
+          totalTax,
+          totalDiscount,
+          startDate: start.toISOString().split('T')[0],
+          endDate: end.toISOString().split('T')[0],
+          groupBy,
+        },
+        revenueData,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Generate sales by category report
+ */
+exports.salesByCategoryReport = async (req, res, next) => {
+  try {
+    const { startDate, endDate } = req.query;
+
+    if (!startDate || !endDate) {
+      return res.status(400).json({ success: false, message: 'Start date and end date are required' });
+    }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date format' });
+    }
+
+    const rows = await SaleItem.findAll({
+      attributes: [
+        [sequelize.col('Product.category'), 'category'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'totalQuantity'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.subtotal')), 'totalRevenue'],
+      ],
+      include: [
+        { model: Product, attributes: [] },
+        {
+          model: Sale,
+          attributes: [],
+          where: {
+            [Op.and]: [
+              sequelize.where(sequelize.col('Sale.sale_date'), {
+                [Op.between]: [start, end],
+              }),
+              { status: 'completed' },
+            ],
+          },
+        },
+      ],
+      group: ['Product.category'],
+      order: [[sequelize.literal('SUM("SaleItem"."subtotal")'), 'DESC']],
+    });
+
+    const data = rows.map(r => ({
+      category: r.get('category') || 'Uncategorized',
+      totalQuantity: parseInt(r.get('totalQuantity') || '0', 10),
+      totalRevenue: parseFloat(r.get('totalRevenue') || '0'),
+    }));
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Generate customers report (visits and top customers)
+ */
+exports.customersReport = async (req, res, next) => {
+  try {
+    const { startDate, endDate, limit } = req.query;
+
+    if (!startDate || !endDate) {
+      return res.status(400).json({ success: false, message: 'Start date and end date are required' });
+    }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date format' });
+    }
+
+    const rows = await Sale.findAll({
+      attributes: [
+        [sequelize.col('Sale.customer_id'), 'customerId'],
+        [sequelize.fn('COUNT', sequelize.col('Sale.id')), 'saleCount'],
+        [sequelize.fn('SUM', sequelize.col('Sale.total_amount')), 'totalSpent'],
+        [sequelize.fn('MAX', sequelize.col('Sale.sale_date')), 'lastPurchaseDate'],
+      ],
+      include: [
+        { model: Customer, as: 'customer', attributes: ['id', 'name', 'email', 'phone'] },
+      ],
+      where: {
+        [Op.and]: [
+          sequelize.where(sequelize.col('Sale.sale_date'), {
+            [Op.between]: [start, end],
+          }),
+          { status: 'completed' },
+          { customerId: { [Op.ne]: null } },
+        ],
+      },
+      group: [sequelize.col('Sale.customer_id'), 'customer.id'],
+      order: [[sequelize.literal('SUM("Sale"."total_amount")'), 'DESC']],
+    });
+
+    const customers = rows.map(r => ({
+      customerId: r.customer?.id || r.customerId,
+      name: r.customer?.name || 'Unknown Customer',
+      email: r.customer?.email || null,
+      phone: r.customer?.phone || null,
+      saleCount: parseInt(r.get('saleCount') || '0', 10),
+      totalSpent: parseFloat(r.get('totalSpent') || '0'),
+      lastPurchaseDate: r.get('lastPurchaseDate'),
+    }));
+
+    const summary = {
+      totalCustomers: customers.length,
+      totalVisits: customers.reduce((s, c) => s + c.saleCount, 0),
+      totalRevenue: customers.reduce((s, c) => s + c.totalSpent, 0),
+      startDate: start.toISOString().split('T')[0],
+      endDate: end.toISOString().split('T')[0],
+    };
+
+    const topCustomers = typeof limit !== 'undefined' ? customers.slice(0, parseInt(limit, 10)) : customers;
+
+    return res.status(200).json({ success: true, data: { summary, customers: topCustomers } });
+  } catch (error) {
+    next(error);
+  }
+};
