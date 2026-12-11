@@ -84,12 +84,24 @@ exports.getAllProducts = async (req, res, next) => {
       where.is_online = normalized === 'true' || normalized === '1';
     }
 
-    const products = await Product.findAll({ where });
+    const products = await Product.findAll({
+      where,
+      include: [{ model: Inventory, as: 'inventoryItems', attributes: ['id', 'quantity'] }],
+    });
+
+    const syncedProducts = products.map((p) => {
+      const json = p.toJSON();
+      if (Array.isArray(json.inventoryItems) && json.inventoryItems.length > 0) {
+        json.stock = json.inventoryItems.reduce((sum, inv) => sum + (parseInt(inv.quantity, 10) || 0), 0);
+      }
+      delete json.inventoryItems;
+      return json;
+    });
 
     return res.status(200).json({
       success: true,
-      count: products.length,
-      data: products,
+      count: syncedProducts.length,
+      data: syncedProducts,
     });
   } catch (error) {
     console.error('Error fetching products:', error);
@@ -105,7 +117,9 @@ exports.getAllProducts = async (req, res, next) => {
  */
 exports.getProductById = async (req, res, next) => {
   try {
-    const product = await Product.findByPk(req.params.id);
+    const product = await Product.findByPk(req.params.id, {
+      include: [{ model: Inventory, as: 'inventoryItems', attributes: ['id', 'quantity'] }],
+    });
 
     if (!product) {
       return res.status(404).json({
@@ -114,9 +128,15 @@ exports.getProductById = async (req, res, next) => {
       });
     }
 
+    const json = product.toJSON();
+    if (Array.isArray(json.inventoryItems) && json.inventoryItems.length > 0) {
+      json.stock = json.inventoryItems.reduce((sum, inv) => sum + (parseInt(inv.quantity, 10) || 0), 0);
+    }
+    delete json.inventoryItems;
+
     return res.status(200).json({
       success: true,
-      data: product,
+      data: json,
     });
   } catch (error) {
     console.error('Error fetching product by ID:', error);
@@ -143,6 +163,21 @@ exports.createProduct = async (req, res, next) => {
     await syncUsdBaseline(req.body);
 
     const product = await Product.create(req.body);
+
+    // Ensure an Inventory row exists for this product
+    try {
+      const initialQty = req.body.stock !== undefined && req.body.stock !== null
+        ? Math.max(0, parseInt(req.body.stock, 10) || 0)
+        : 0;
+      const minStockLevel = req.body.minStock ? Math.max(0, parseInt(req.body.minStock, 10) || 0) : 0;
+      await Inventory.create({
+        productId: product.id,
+        quantity: initialQty,
+        minStockLevel,
+      });
+    } catch (invErr) {
+      console.warn('Warning: failed to create initial inventory on createProduct:', invErr.message || invErr);
+    }
 
     return res.status(201).json({
       success: true,

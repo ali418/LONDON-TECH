@@ -86,8 +86,12 @@ exports.createInventory = async (req, res, next) => {
       });
     }
     
-    // Create inventory record
+    // Create inventory record and sync product.stock
     const inventory = await Inventory.create(req.body, { transaction });
+    await Product.update(
+      { stock: Math.max(0, parseInt(req.body.quantity, 10) || 0) },
+      { where: { id: req.body.productId }, transaction }
+    );
     
     // IMPORTANT: Temporarily skip creating an InventoryTransaction here to avoid FK/schema issues
     // If you need an audit trail, use the /inventory/:id/adjust endpoint after creation
@@ -276,8 +280,12 @@ exports.adjustInventory = async (req, res, next) => {
     
     console.log(`Updating quantity from ${previousQuantity} to ${newQuantity}`);
     
-    // Update inventory quantity
+    // Update inventory quantity and sync product.stock
     await inventory.update({ quantity: newQuantity }, { transaction });
+    await Product.update(
+      { stock: newQuantity },
+      { where: { id: inventory.productId }, transaction }
+    );
     
     console.log('Creating InventoryTransaction with:', {
       inventoryId: inventory.id,

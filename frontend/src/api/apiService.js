@@ -358,6 +358,8 @@ const apiService = {
   createProduct: async (productData) => {
     try {
       const response = await axiosInstance.post('/products', productData);
+      apiCache.invalidate('products');
+      apiCache.invalidate('inventory');
       // The backend returns { success: true, data: {...product} }
       return response.data.data || {};
     } catch (error) {
@@ -370,6 +372,8 @@ const apiService = {
   updateProduct: async (id, productData) => {
     try {
       const response = await axiosInstance.put(`/products/${id}`, productData);
+      apiCache.invalidate('products');
+      apiCache.invalidate('inventory');
       // The backend returns { success: true, data: {...product} }
       return response.data.data || {};
     } catch (error) {
@@ -394,6 +398,8 @@ const apiService = {
   deleteProduct: async (id) => {
     try {
       const response = await axiosInstance.delete(`/products/${id}`);
+      apiCache.invalidate('products');
+      apiCache.invalidate('inventory');
       return response.data;
     } catch (error) {
       console.error(`Error deleting product ${id}:`, error);
@@ -517,6 +523,9 @@ const apiService = {
   createSale: async (saleData) => {
     try {
       const response = await axiosInstance.post('/sales', saleData);
+      apiCache.invalidate('products');
+      apiCache.invalidate('inventory');
+      apiCache.invalidate('sales');
       return response.data.data || {};
     } catch (error) {
       console.error('Error creating sale:', error);
@@ -528,6 +537,9 @@ const apiService = {
   deleteSale: async (id) => {
     try {
       const response = await axiosInstance.delete(`/sales/${id}`);
+      apiCache.invalidate('products');
+      apiCache.invalidate('inventory');
+      apiCache.invalidate('sales');
       return response.data;
     } catch (error) {
       console.error(`Error deleting sale ${id}:`, error);
@@ -539,6 +551,7 @@ const apiService = {
   updateSale: async (id, saleData) => {
     try {
       const response = await axiosInstance.put(`/sales/${id}`, saleData);
+      apiCache.invalidate('sales');
       return response.data.data || {};
     } catch (error) {
       console.error(`Error updating sale ${id}:`, error);
@@ -694,6 +707,8 @@ const apiService = {
   createInventory: async (inventoryData) => {
     try {
       const response = await axiosInstance.post('/inventory', inventoryData);
+      apiCache.invalidate('inventory');
+      apiCache.invalidate('products');
       return response.data.data || {};
     } catch (error) {
       console.error('Error creating inventory:', error);
@@ -705,6 +720,8 @@ const apiService = {
   updateInventory: async (id, inventoryData) => {
     try {
       const response = await axiosInstance.put(`/inventory/${id}`, inventoryData);
+      apiCache.invalidate('inventory');
+      apiCache.invalidate('products');
       return response.data.data || {};
     } catch (error) {
       console.error(`Error updating inventory ${id}:`, error);
@@ -716,6 +733,8 @@ const apiService = {
   adjustInventory: async (id, adjustmentData) => {
     try {
       const response = await axiosInstance.patch(`/inventory/${id}/adjust`, adjustmentData);
+      apiCache.invalidate('inventory');
+      apiCache.invalidate('products');
       return response.data.data || {};
     } catch (error) {
       console.error(`Error adjusting inventory ${id}:`, error);
@@ -727,6 +746,8 @@ const apiService = {
   deleteInventory: async (id) => {
     try {
       const response = await axiosInstance.delete(`/inventory/${id}`);
+      apiCache.invalidate('inventory');
+      apiCache.invalidate('products');
       return response.data;
     } catch (error) {
       console.error(`Error deleting inventory ${id}:`, error);

@@ -384,10 +384,11 @@ const POS = () => {
     
     if (product) {
       console.log('Product found:', product);
-      addToCart(product);
+      const added = addToCart(product);
       setBarcodeInput(''); // Clear barcode input after successful scan
-      // Show success toast
-      toast.success(`${product.name} تم إضافته للسلة`);
+      if (added) {
+        toast.success(`${product.name} تم إضافته للسلة`);
+      }
     } else {
       console.error('Product not found for barcode:', barcode);
       toast.error('المنتج غير موجود');
@@ -611,27 +612,41 @@ const POS = () => {
     };
   }, []);
   
-  // Add product to cart with safe price conversion
+  // Add product to cart with safe price conversion and stock check (allows selling down to 0)
   const addToCart = (product) => {
-    setCartItems(prevItems => {
-      const existingItem = prevItems.find((item) => item.id === product.id);
-      
-      if (existingItem) {
-        // If item already exists, increase quantity
-        return prevItems.map(item =>
+    const availableStock = parseInt(product.stock, 10);
+    const hasStockLimit = !Number.isNaN(availableStock);
+    const existingItem = cartItems.find((item) => item.id === product.id);
+    const nextQty = existingItem ? existingItem.quantity + 1 : 1;
+
+    if (hasStockLimit && availableStock <= 0) {
+      toast.warning(`المنتج "${product.name}" نفد من المخزون (0)`);
+      return false;
+    }
+    if (hasStockLimit && nextQty > availableStock) {
+      toast.warning(`الكمية المتوفرة من "${product.name}" في المخزون هي ${availableStock} فقط`);
+      return false;
+    }
+
+    setCartItems((prevItems) => {
+      const existing = prevItems.find((item) => item.id === product.id);
+      if (existing) {
+        return prevItems.map((item) =>
           item.id === product.id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
-      } else {
-        // Add new item with quantity 1 and ensure price is a number
-        return [...prevItems, { 
-          ...product, 
-          quantity: 1,
-          price: parsePrice(product.price) // Ensure price is number
-        }];
       }
+      return [
+        ...prevItems,
+        {
+          ...product,
+          quantity: 1,
+          price: parsePrice(product.price),
+        },
+      ];
     });
+    return true;
   };
   
   // Remove product from cart
@@ -642,9 +657,15 @@ const POS = () => {
   // Update product quantity in cart
   const updateQuantity = (productId, newQuantity) => {
     if (newQuantity < 1) return;
-    
-    setCartItems(prevItems =>
-      prevItems.map(item =>
+    const prod = products.find((p) => p.id === productId);
+    const availableStock = prod ? parseInt(prod.stock, 10) : NaN;
+    if (!Number.isNaN(availableStock) && newQuantity > availableStock) {
+      toast.warning(`الكمية المتوفرة من "${prod?.name || ''}" هي ${availableStock} فقط`);
+      return;
+    }
+
+    setCartItems((prevItems) =>
+      prevItems.map((item) =>
         item.id === productId
           ? { ...item, quantity: newQuantity }
           : item
@@ -700,6 +721,16 @@ const POS = () => {
         receiptNumber: createdSale?.receiptNumber,
         createdSale,
       });
+      // Update local product stock immediately down to 0
+      setProducts((prev) =>
+        prev.map((p) => {
+          const sold = cartItems.find((ci) => ci.id === p.id);
+          if (!sold) return p;
+          const nextStock = Math.max(0, (parseInt(p.stock, 10) || 0) - (parseInt(sold.quantity, 10) || 0));
+          return { ...p, stock: nextStock };
+        })
+      );
+
       // Dispatch global event to refresh Sales/Invoices lists instantly
       try {
         window.dispatchEvent(new CustomEvent('sales:updated', { detail: createdSale }));

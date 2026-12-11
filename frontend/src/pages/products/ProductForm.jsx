@@ -215,13 +215,13 @@ const ProductForm = () => {
       newErrors.category = t('validation:required');
     }
     
-    if (!formData.price) {
+    if (formData.price === '' || formData.price === null || formData.price === undefined) {
       newErrors.price = t('validation:required');
     } else if (isNaN(formData.price) || parseFloat(formData.price) < 0) {
       newErrors.price = t('validation:invalidNumber');
     }
     
-    if (!formData.cost) {
+    if (formData.cost === '' || formData.cost === null || formData.cost === undefined) {
       newErrors.cost = t('validation:required');
     } else if (isNaN(formData.cost) || parseFloat(formData.cost) < 0) {
       newErrors.cost = t('validation:invalidNumber');
@@ -239,9 +239,9 @@ const ProductForm = () => {
       }
     }
     
-    if (!formData.stock) {
+    if (formData.stock === '' || formData.stock === null || formData.stock === undefined) {
       newErrors.stock = t('validation:required');
-    } else if (isNaN(formData.stock) || parseInt(formData.stock) < 0) {
+    } else if (isNaN(formData.stock) || parseInt(formData.stock, 10) < 0) {
       newErrors.stock = t('validation:invalidNumber');
     }
     

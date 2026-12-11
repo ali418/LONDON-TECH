@@ -121,12 +121,21 @@ exports.createSale = async (req, res, next) => {
         });
       }
       
-      // Check inventory
-      const inventory = await Inventory.findOne({
+      // Check inventory (prefer row with stock if duplicate rows exist; auto-create from product.stock if missing)
+      const invRows = await Inventory.findAll({
         where: { productId: item.productId },
+        order: [['quantity', 'DESC'], ['id', 'ASC']],
         transaction,
       });
-      
+      let inventory = invRows[0] || null;
+      if (!inventory && product.stock !== null && product.stock !== undefined && parseInt(product.stock, 10) > 0) {
+        inventory = await Inventory.create({
+          productId: item.productId,
+          quantity: parseInt(product.stock, 10),
+          minStockLevel: 0,
+        }, { transaction });
+      }
+
       if (!inventory || inventory.quantity < item.quantity) {
         await transaction.rollback();
         return res.status(400).json({
@@ -150,6 +159,7 @@ exports.createSale = async (req, res, next) => {
         discount,
         subtotal: itemSubtotal,
         // notes field removed as it doesn't exist in the database
+        product,
         inventory,
         previousQuantity: inventory.quantity,
       });
@@ -220,9 +230,10 @@ exports.createSale = async (req, res, next) => {
         totalPrice: item.subtotal,
       }, { transaction });
       
-      // Update inventory
+      // Update inventory and sync product.stock so both stay accurate down to 0
       const newQuantity = item.previousQuantity - item.quantity;
       await item.inventory.update({ quantity: newQuantity }, { transaction });
+      await item.product.update({ stock: newQuantity }, { transaction });
       
       // Create inventory transaction
        // Skip creating inventory transaction for now
@@ -420,8 +431,9 @@ exports.cancelSale = async (req, res, next) => {
         const previousQuantity = inventory.quantity;
         const newQuantity = previousQuantity + item.quantity;
         
-        // Update inventory
+        // Update inventory and sync product.stock
         await inventory.update({ quantity: newQuantity }, { transaction });
+        await Product.update({ stock: newQuantity }, { where: { id: item.productId }, transaction });
         
         // Create inventory transaction
         await InventoryTransaction.create({
