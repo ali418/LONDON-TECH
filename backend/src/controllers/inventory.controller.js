@@ -79,10 +79,31 @@ exports.createInventory = async (req, res, next) => {
     });
     
     if (existingInventory) {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Inventory already exists for this product',
+      // Upsert: update the existing record instead of failing
+      const updates = {};
+      if (req.body.quantity !== undefined && req.body.quantity !== null && req.body.quantity !== '') {
+        updates.quantity = Math.max(0, parseInt(req.body.quantity, 10) || 0);
+      }
+      if (req.body.minStockLevel !== undefined && req.body.minStockLevel !== null && req.body.minStockLevel !== '') {
+        updates.minStockLevel = Math.max(0, parseInt(req.body.minStockLevel, 10) || 0);
+      }
+      if (Object.keys(updates).length > 0) {
+        await existingInventory.update(updates, { transaction });
+      }
+      if (updates.quantity !== undefined) {
+        await Product.update(
+          { stock: updates.quantity },
+          { where: { id: req.body.productId }, transaction }
+        );
+      }
+      await transaction.commit();
+
+      const refreshed = await Inventory.findByPk(existingInventory.id, {
+        include: [{ model: Product, as: 'product' }],
+      });
+      return res.status(200).json({
+        success: true,
+        data: refreshed,
       });
     }
     

@@ -357,19 +357,8 @@ const ProductForm = () => {
           }
 
         } else {
-          const createdProduct = await apiService.createProduct(finalProductData);
-
-          // After creating the product, create corresponding inventory record
-          try {
-            await apiService.createInventory({
-              productId: createdProduct.id,
-              quantity: parseInt(formData.stock) || 0,
-              minStockLevel: formData.minStock ? parseInt(formData.minStock) : 0,
-            });
-          } catch (invErr) {
-            console.error('Error creating inventory for new product:', invErr);
-            throw invErr;
-          }
+          // The backend automatically creates the inventory record (stock + minStock)
+          await apiService.createProduct(finalProductData);
         }
 
         setNotification({

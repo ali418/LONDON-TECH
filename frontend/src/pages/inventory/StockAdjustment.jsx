@@ -236,8 +236,8 @@ const StockAdjustment = () => {
       for (const item of adjustmentItems) {
         const inv = inventoryMap[item.productId];
         if (!inv) {
-          // If inventory record doesn't exist, create it first with 0 quantity
-          const created = await apiService.createInventory({ productId: item.productId, quantity: 0, minStockLevel: 0 });
+          // If inventory record doesn't exist, create it (without quantity so an existing record is never overwritten)
+          const created = await apiService.createInventory({ productId: item.productId });
           // Update map
           inventoryMap[item.productId] = created;
         }
