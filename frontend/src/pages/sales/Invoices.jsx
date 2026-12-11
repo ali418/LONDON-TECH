@@ -173,6 +173,7 @@ const Invoices = () => {
       // Normalize to invoice shape expected by InvoicePrint
       const invoice = {
         id: sale.id,
+        receiptNumber: sale.receiptNumber,
         customer: sale.customer || null,
         date: sale.saleDate ? new Date(sale.saleDate) : new Date(),
         dueDate: sale.saleDate ? new Date(new Date(sale.saleDate).getTime() + 30 * 24 * 60 * 60 * 1000) : new Date(),
