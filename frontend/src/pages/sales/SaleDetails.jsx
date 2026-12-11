@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useSelector } from 'react-redux';
-import { selectCurrency } from '../../redux/slices/settingsSlice';
+import { selectCurrency, selectStoreSettings } from '../../redux/slices/settingsSlice';
 import apiService from '../../api/apiService';
 import { Box, Button, IconButton, CircularProgress, Typography } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Print as PrintIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Receipt as ReceiptIcon } from '@mui/icons-material';
 import logo from '../../assets/logo/london_tech_logo.png';
 
 /* ─── Design tokens (London Tech Navy & Red) ──────────── */
@@ -113,8 +113,10 @@ const SaleDetails = () => {
   const navigate  = useNavigate();
   const location  = useLocation();
   const printRef  = useRef();
+  const receiptRef = useRef();
   const didPrint  = useRef(false);
   const currency  = useSelector(selectCurrency);
+  const storeSettings = useSelector(selectStoreSettings);
 
   const [sale,    setSale]    = useState(null);
   const [loading, setLoading] = useState(true);
@@ -135,12 +137,23 @@ const SaleDetails = () => {
   },[id]);
 
   const handlePrint = useReactToPrint({ content:()=>printRef.current });
+  const handlePrintReceipt = useReactToPrint({
+    content: () => receiptRef.current,
+    documentTitle: `Receipt-${sale?.receiptNumber || sale?.id || ''}`,
+    pageStyle: `
+      @page { size: auto; margin: 2mm; }
+      @media print {
+        html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #fff !important; color: #000 !important; }
+        #sale-receipt-print { width: 100% !important; max-width: 72mm !important; margin: 0 auto !important; padding: 2mm 3mm !important; box-sizing: border-box !important; }
+      }
+    `,
+  });
 
   useEffect(()=>{
     const p=new URLSearchParams(location.search);
     if(p.get('print')&&sale&&!loading&&!didPrint.current){
       didPrint.current=true;
-      setTimeout(()=>handlePrint&&handlePrint(),200);
+      setTimeout(()=>handlePrintReceipt&&handlePrintReceipt(),200);
     }
   },[location.search,sale,loading]);
 
@@ -340,10 +353,10 @@ const SaleDetails = () => {
         <div style={{flex:1,textAlign:'left'}}>
           <div style={{fontWeight:800,fontSize:13,color:G,marginBottom:8}}>تواصل معنا</div>
           {[
-            {ic:<IconPhone c={GM}/>, txt:'+256 700 000 000'},
-            {ic:<IconMail  c={GM}/>, txt:'info@najeeda.store'},
-            {ic:<IconGlobe c={GM}/>, txt:'www.najeeda.store'},
-            {ic:<IconPin   c={GM}/>, txt:'كمبالا، أوغندا'},
+            {ic:<IconPhone c={GM}/>, txt: storeSettings?.phone || '0780333373 / 07883411111'},
+            ...(storeSettings?.email ? [{ic:<IconMail c={GM}/>, txt: storeSettings.email}] : []),
+            ...(storeSettings?.website ? [{ic:<IconGlobe c={GM}/>, txt: storeSettings.website}] : []),
+            {ic:<IconPin c={GM}/>, txt: storeSettings?.address || 'London Tech Store'},
           ].map((r,i)=>(
             <div key={i} style={{display:'flex',alignItems:'center',gap:8,marginBottom:5,fontSize:11,color:'#374151'}}>
               {r.ic}<span>{r.txt}</span>
@@ -355,21 +368,117 @@ const SaleDetails = () => {
   );
 
   /* ─────────────────────────────────────────────────────
+     THERMAL / NORMAL RECEIPT TEMPLATE (58mm / 80mm safe)
+  ───────────────────────────────────────────────────── */
+  const ThermalReceiptBody = (
+    <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
+      <div
+        id="sale-receipt-print"
+        ref={receiptRef}
+        dir="rtl"
+        style={{
+          width: '100%',
+          maxWidth: '72mm',
+          margin: '0 auto',
+          padding: '2mm 3mm',
+          boxSizing: 'border-box',
+          background: '#fff',
+          color: '#000',
+          fontFamily: '"Tajawal", "Cairo", "Segoe UI", Arial, sans-serif',
+          fontSize: '11px',
+          lineHeight: 1.4,
+          wordBreak: 'break-word',
+        }}
+      >
+        <div style={{ textAlign: 'center', marginBottom: 6 }}>
+          {storeSettings?.receiptShowLogo && (
+            <img
+              src={storeSettings?.logoUrl || logo}
+              alt="London Tech"
+              style={{ maxHeight: 46, maxWidth: '100%', objectFit: 'contain', marginBottom: 4 }}
+            />
+          )}
+          <div style={{ fontWeight: 800, fontSize: '14px' }}>
+            {storeSettings?.name && storeSettings.name !== 'My Store' ? storeSettings.name : 'London Tech'}
+          </div>
+          {storeSettings?.address && <div style={{ fontSize: '10px' }}>{storeSettings.address}</div>}
+          <div style={{ fontSize: '10px' }}>Tel: {storeSettings?.phone || '0780333373 / 07883411111'}</div>
+        </div>
+        <div style={{ borderTop: '1px dashed #000', margin: '6px 0' }} />
+        <div style={{ fontSize: '10.5px', marginBottom: 6 }}>
+          <div>رقم الفاتورة: <strong>{sale.receiptNumber || invId}</strong></div>
+          <div>التاريخ: {dateStr} {timeStr}</div>
+          <div>العميل: {sale.customer?.name || sale.customerName || 'زبون عادي'}</div>
+          <div>الدفع: {payMethod}</div>
+        </div>
+        <div style={{ borderTop: '1px dashed #000', margin: '6px 0' }} />
+        <div>
+          {items.map((it, i) => (
+            <div key={it.id || i} style={{ marginBottom: 5 }}>
+              <div style={{ fontWeight: 700, fontSize: '11px' }}>
+                {it.Product?.name || it.product?.name || it.product || 'منتج'} × {it.quantity || 0}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: '10.5px' }}>
+                <span>{fmtNum(itemPrice(it))} × {it.quantity || 0}</span>
+                <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtNum(itemTotal(it))} {currency?.symbol || 'UGX'}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ borderTop: '1px dashed #000', margin: '6px 0' }} />
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
+            <span>المجموع الفرعي:</span>
+            <span style={{ whiteSpace: 'nowrap' }}>{fmtNum(subtotal)} {currency?.symbol || 'UGX'}</span>
+          </div>
+          {tax > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
+              <span>الضريبة:</span>
+              <span style={{ whiteSpace: 'nowrap' }}>{fmtNum(tax)} {currency?.symbol || 'UGX'}</span>
+            </div>
+          )}
+          {discount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
+              <span>الخصم:</span>
+              <span style={{ whiteSpace: 'nowrap' }}>-{fmtNum(discount)} {currency?.symbol || 'UGX'}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '12.5px', marginTop: 4 }}>
+            <span>المجموع الكلي:</span>
+            <span style={{ whiteSpace: 'nowrap' }}>{fmtNum(total)} {currency?.symbol || 'UGX'}</span>
+          </div>
+        </div>
+        <div style={{ borderTop: '1px dashed #000', margin: '6px 0' }} />
+        <div style={{ textAlign: 'center', fontSize: '10px', fontStyle: 'italic' }}>
+          {storeSettings?.receiptFooterText || 'شكراً لتسوقكم معنا - London Tech'}
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ─────────────────────────────────────────────────────
      SCREEN WRAPPER
   ───────────────────────────────────────────────────── */
   return (
     <Box sx={{p:{xs:1,md:3}}}>
       {/* Toolbar */}
-      <Box sx={{display:'flex',justifyContent:'space-between',alignItems:'center',mb:2}}>
+      <Box sx={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:1,mb:2}}>
         <Box sx={{display:'flex',alignItems:'center',gap:1}}>
           <IconButton onClick={()=>navigate('/sales')}><ArrowBackIcon/></IconButton>
           <Typography variant="h5" fontWeight={700}>تفاصيل الفاتورة</Typography>
         </Box>
-        <Button variant="contained" startIcon={<PrintIcon/>} onClick={handlePrint}
-          sx={{bgcolor:G,'&:hover':{bgcolor:GM},borderRadius:2,fontWeight:700}}>
-          طباعة الفاتورة
-        </Button>
+        <Box sx={{display:'flex',gap:1,flexWrap:'wrap'}}>
+          <Button variant="contained" startIcon={<ReceiptIcon/>} onClick={handlePrintReceipt}
+            sx={{bgcolor:G,'&:hover':{bgcolor:GM},borderRadius:2,fontWeight:700}}>
+            طباعة فاتورة عادية (إيصال)
+          </Button>
+          <Button variant="outlined" startIcon={<PrintIcon/>} onClick={handlePrint}
+            sx={{borderColor:G,color:G,borderRadius:2,fontWeight:700}}>
+            طباعة A4
+          </Button>
+        </Box>
       </Box>
+      {ThermalReceiptBody}
       {InvoiceBody}
     </Box>
   );

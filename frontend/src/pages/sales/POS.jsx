@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useReactToPrint } from 'react-to-print';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { selectCurrency, selectStoreSettings } from '../../redux/slices/settingsSlice';
@@ -52,13 +53,9 @@ import {
   Print,
   Save,
   Cancel,
-  Email,
-  Sms,
   Category,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import A4InvoiceGenerator from '../../components/invoice/A4InvoiceGenerator';
-import SimpleInvoiceButton from '../../components/invoice/SimpleInvoiceButton';
 
 // Placeholder image for products without images
 const placeholderImage = `data:image/svg+xml;utf8,
@@ -168,19 +165,53 @@ const POS = () => {
   // Toggle applying tax in totals
   const [applyTax, setApplyTax] = useState(true);
 
+  const receiptRef = useRef(null);
+
+  const handlePrintReceipt = useReactToPrint({
+    content: () => receiptRef.current,
+    documentTitle: `Receipt-${receiptData?.receiptNumber || Date.now()}`,
+    onAfterPrint: () => {
+      completeSale();
+    },
+    pageStyle: `
+      @page {
+        size: auto;
+        margin: 2mm;
+      }
+      @media print {
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100% !important;
+          background: #fff !important;
+          color: #000 !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        #receipt-print {
+          width: 100% !important;
+          max-width: 72mm !important;
+          margin: 0 auto !important;
+          padding: 2mm 3mm !important;
+          box-sizing: border-box !important;
+          font-size: 11px !important;
+          line-height: 1.35 !important;
+          color: #000 !important;
+          background: #fff !important;
+        }
+      }
+    `,
+  });
+
   // Auto-print receipt when dialog opens if enabled in settings
   useEffect(() => {
     if (receiptDialogOpen && storeSettings?.receiptPrintAutomatically) {
       const timer = setTimeout(() => {
         try {
-          window.print();
+          handlePrintReceipt();
         } catch (e) {
           console.error('Auto print failed:', e);
         }
-        // close/complete after printing
-        setTimeout(() => {
-          completeSale();
-        }, 500);
       }, 300);
       return () => clearTimeout(timer);
     }
@@ -949,7 +980,11 @@ const POS = () => {
                 }}
                 options={customerOptions}
                 loading={customersLoading}
-                getOptionLabel={(option) => option?.name || ''}
+                getOptionLabel={(option) =>
+                  option?.name === 'walkInCustomer'
+                    ? t('sales:walkInCustomer')
+                    : (option?.name || '')
+                }
                 isOptionEqualToValue={(option, value) => option?.id === value?.id}
                 renderInput={(params) => (
                   <TextField
@@ -969,7 +1004,9 @@ const POS = () => {
                 renderOption={(props, option) => (
                   <li {...props}>
                     <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                      <Typography variant="body1">{t(`sales.customers.${option.name}`, { defaultValue: option.name })}</Typography>
+                      <Typography variant="body1">
+                        {option.name === 'walkInCustomer' ? t('sales:walkInCustomer') : option.name}
+                      </Typography>
                       {option.phone && (
                         <Typography variant="body2" color="text.secondary">
                           {option.phone}
@@ -1216,169 +1253,169 @@ const POS = () => {
       </Dialog>
       
       {/* Receipt Dialog */}
-      <Dialog open={receiptDialogOpen} onClose={() => setReceiptDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('sales:receipt')}</DialogTitle>
-        <DialogContent sx={{ maxHeight: '70vh', overflowY: 'auto' }}>
-         <Box id="receipt-print" sx={{ p: 0, border: 'none', fontFamily: 'monospace', lineHeight: 1.35 }}>
+      <Dialog open={receiptDialogOpen} onClose={() => setReceiptDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>{t('sales:receipt')}</DialogTitle>
+        <DialogContent sx={{ maxHeight: '70vh', overflowY: 'auto', px: 2 }}>
+          <Box
+            id="receipt-print"
+            ref={receiptRef}
+            dir={i18n.dir()}
+            sx={{
+              width: '100%',
+              maxWidth: '72mm',
+              mx: 'auto',
+              p: 1,
+              boxSizing: 'border-box',
+              bgcolor: '#fff',
+              color: '#000',
+              fontFamily: '"Tajawal", "Cairo", "Segoe UI", Arial, sans-serif',
+              fontSize: '12px',
+              lineHeight: 1.4,
+              wordBreak: 'break-word',
+            }}
+          >
             {/* Store Header */}
-            {storeSettings?.receiptShowLogo && storeSettings?.logoUrl && (
+            {storeSettings?.receiptShowLogo && (
               <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1 }}>
-                <img src={storeSettings.logoUrl} alt="logo" style={{ maxHeight: 60, objectFit: 'contain' }} />
+                <img
+                  src={storeSettings?.logoUrl || '/images/london_tech_logo.png'}
+                  alt="London Tech"
+                  style={{ maxHeight: 50, maxWidth: '100%', objectFit: 'contain' }}
+                />
               </Box>
             )}
-            <Typography variant="h6" align="center" gutterBottom sx={{ fontWeight: 'bold' }}>
-              {storeSettings?.name || t('appName')}
+            <Typography variant="subtitle1" align="center" sx={{ fontWeight: 800, mb: 0.3 }}>
+              {storeSettings?.name && storeSettings.name !== 'My Store' ? storeSettings.name : 'London Tech'}
             </Typography>
-            <Typography variant="body2" align="center" gutterBottom>
-              {[storeSettings?.address, storeSettings?.city, storeSettings?.country].filter(Boolean).join(', ')}
-            </Typography>
+            {[storeSettings?.address, storeSettings?.city, storeSettings?.country].filter(Boolean).length > 0 && (
+              <Typography variant="caption" align="center" display="block">
+                {[storeSettings?.address, storeSettings?.city, storeSettings?.country].filter(Boolean).join(', ')}
+              </Typography>
+            )}
             {storeSettings?.phone && (
-              <Typography variant="body2" align="center" gutterBottom>
+              <Typography variant="caption" align="center" display="block">
                 Tel: {storeSettings.phone}
               </Typography>
             )}
-            
-            <Divider sx={{ my: 2, borderStyle: 'dashed' }} />
-            
+
+            <Divider sx={{ my: 1.2, borderStyle: 'dashed', borderColor: '#000' }} />
+
             {/* Receipt Details */}
-            <Box sx={{ mb: 2 }}>
-              <Typography variant="body2">
-                {t('sales:receiptNumber')}: {receiptData?.receiptNumber || 'INV-9010'}
+            <Box sx={{ mb: 1.2 }}>
+              <Typography variant="caption" display="block">
+                {t('sales:receiptNumber')}: <strong>{receiptData?.receiptNumber || 'INV-9010'}</strong>
               </Typography>
-              <Typography variant="body2">
+              <Typography variant="caption" display="block">
                 {t('sales:date')}: {new Date(receiptData?.createdSale?.createdAt || Date.now()).toLocaleString('en-US')}
               </Typography>
               {currentUser && (
-                <Typography variant="body2">
-                  {t('sales:cashier')}: {currentUser.name || 'Admin User'}
+                <Typography variant="caption" display="block">
+                  {t('sales:cashier')}: {currentUser.name || currentUser.fullName || 'Admin User'}
                 </Typography>
               )}
-              <Typography variant="body2">
-                {t('sales:customer')}: {t(`sales.customers.${selectedCustomer?.name}`, { defaultValue: selectedCustomer?.name || 'walkInCustomer' })}
+              <Typography variant="caption" display="block">
+                {t('sales:customer')}:{' '}
+                {selectedCustomer?.name === 'walkInCustomer'
+                  ? t('sales:walkInCustomer')
+                  : (selectedCustomer?.name || t('sales:walkInCustomer'))}
               </Typography>
             </Box>
-            
-            <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
-            
+
+            <Divider sx={{ my: 1, borderStyle: 'dashed', borderColor: '#000' }} />
+
             {/* Items List */}
-            <Box sx={{ mb: 2 }}>
+            <Box sx={{ mb: 1.2 }}>
               {cartItems.map((item) => (
-                <Box key={item.id} sx={{ mb: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
+                <Box key={item.id} sx={{ mb: 0.8 }}>
+                  <Typography variant="caption" display="block" sx={{ fontWeight: 700, fontSize: '0.78rem' }}>
                     {item.name} × {item.quantity}
                   </Typography>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="body2">
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="caption" sx={{ fontSize: '0.74rem' }}>
                       {formatCurrency(item.price)} × {item.quantity}
                     </Typography>
-                    <Typography variant="body2">
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.76rem', whiteSpace: 'nowrap' }}>
                       {formatCurrency(item.price * item.quantity)}
                     </Typography>
                   </Box>
                 </Box>
               ))}
             </Box>
-            
-            <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
-            
+
+            <Divider sx={{ my: 1, borderStyle: 'dashed', borderColor: '#000' }} />
+
             {/* Totals */}
-            <Box sx={{ mb: 2 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                <Typography variant="body2">{t('sales:subtotal')}:</Typography>
-                <Typography variant="body2">{formatCurrency(subtotal)}</Typography>
+            <Box className="receipt-totals" sx={{ mb: 1.2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.4 }}>
+                <Typography variant="caption">{t('sales:subtotal')}:</Typography>
+                <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>{formatCurrency(subtotal)}</Typography>
               </Box>
               {storeSettings?.receiptShowTaxDetails && (
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                  <Typography variant="body2">{t('sales:tax')} ({taxRatePercent}%):</Typography>
-                  <Typography variant="body2">{formatCurrency(tax)}</Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.4 }}>
+                  <Typography variant="caption">{t('sales:tax')} ({taxRatePercent}%):</Typography>
+                  <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>{formatCurrency(tax)}</Typography>
                 </Box>
               )}
               {discount > 0 && (
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                  <Typography variant="body2">{t('sales:discount')}:</Typography>
-                  <Typography variant="body2">- {formatCurrency(discount)}</Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.4 }}>
+                  <Typography variant="caption">{t('sales:discount')}:</Typography>
+                  <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>- {formatCurrency(discount)}</Typography>
                 </Box>
               )}
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                <Typography variant="body1">{t('sales:total')}:</Typography>
-                <Typography variant="body1">{formatCurrency(total)}</Typography>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, my: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 800 }}>{t('sales:total')}:</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(total)}</Typography>
               </Box>
-              <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                <Typography variant="body2">{t('sales:amountPaid')}:</Typography>
-                <Typography variant="body2">{formatCurrency(parseFloat(amountPaid || 0))}</Typography>
-              </Box>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="body2">{t('sales:changeAmount')}:</Typography>
-                <Typography variant="body2">{formatCurrency(change > 0 ? change : 0)}</Typography>
+              <Divider sx={{ my: 0.8, borderStyle: 'dashed', borderColor: '#000' }} />
+              <Box className="receipt-payment-info">
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.4 }}>
+                  <Typography variant="caption">{t('sales:amountPaid')}:</Typography>
+                  <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>{formatCurrency(parseFloat(amountPaid || 0))}</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                  <Typography variant="caption">{t('sales:changeAmount')}:</Typography>
+                  <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>{formatCurrency(change > 0 ? change : 0)}</Typography>
+                </Box>
               </Box>
             </Box>
-            
+
             {/* Terms and Footer */}
-            {storeSettings?.invoiceTerms && (
-              <Typography
-                variant="caption"
-                align="center"
-                display="block"
-                sx={{ whiteSpace: 'pre-line', mb: 1, color: 'text.secondary', fontSize: '0.7rem' }}
-              >
-                {storeSettings.invoiceTerms}
+            <Box className="receipt-footer">
+              {storeSettings?.invoiceTerms && (
+                <Typography
+                  variant="caption"
+                  align="center"
+                  display="block"
+                  sx={{ whiteSpace: 'pre-line', mb: 0.8, fontSize: '0.68rem' }}
+                >
+                  {storeSettings.invoiceTerms}
+                </Typography>
+              )}
+              <Typography variant="caption" align="center" display="block" sx={{ fontStyle: 'italic' }}>
+                {storeSettings?.receiptFooterText || t('thankYou')}
               </Typography>
-            )}
-            <Typography variant="body2" align="center" sx={{ fontStyle: 'italic' }}>
-              {storeSettings?.receiptFooterText || t('thankYou')}
-            </Typography>
+            </Box>
           </Box>
         </DialogContent>
-        <DialogActions>
-          <Button startIcon={<Print />}
-            onClick={() => {
-              try {
-                window.print();
-              } catch (e) {
-                console.error('Manual print failed:', e);
-              }
-              setTimeout(() => {
-                completeSale();
-              }, 500);
-            }}
+        <DialogActions sx={{ justifyContent: 'space-between', px: 3, py: 2, gap: 1.5 }}>
+          <Button
+            variant="contained"
+            color="secondary"
+            fullWidth
+            startIcon={<Print />}
+            onClick={handlePrintReceipt}
+            sx={{ fontWeight: 700, py: 1 }}
           >
             {t('sales:printReceipt')}
           </Button>
-          <A4InvoiceGenerator 
-            saleData={{
-              items: cartItems,
-              customer: selectedCustomer,
-              total: total,
-              subtotal: subtotal,
-              tax: tax,
-              discount: discount,
-              invoiceNumber: `INV-${Date.now()}`,
-              date: new Date().toLocaleDateString()
-            }}
-            companyInfo={{
-              name: storeSettings?.name,
-              address: [storeSettings?.address, storeSettings?.city, storeSettings?.country].filter(Boolean).join(', '),
-              trn: storeSettings?.trn || storeSettings?.taxNumber || undefined,
-              phone: storeSettings?.phone,
-              email: storeSettings?.email,
-            }}
-          />
-          <SimpleInvoiceButton 
-            saleData={{
-              items: cartItems,
-              customer: selectedCustomer,
-              total: total
-            }}
-          />
-          <Button startIcon={<Email />}>
-            {t('sales:emailReceipt')}
-          </Button>
-          <Button startIcon={<Sms />}>
-            {t('sales:smsReceipt')}
-          </Button>
-          <Button variant="contained" onClick={completeSale}>
-            {t('done')}
+          <Button
+            variant="contained"
+            color="primary"
+            fullWidth
+            onClick={completeSale}
+            sx={{ fontWeight: 700, py: 1 }}
+          >
+            {t('done', { defaultValue: 'Done' })}
           </Button>
         </DialogActions>
       </Dialog>
