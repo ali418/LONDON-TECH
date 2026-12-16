@@ -273,20 +273,38 @@ const Products = () => {
     return 'success';
   };
   
-  // وظيفة طباعة الباركود مع إظهار اسم المنتج وخيارات التحميل
+  // وظيفة طباعة الباركود مع إظهار اسم المنتج وخيارات التحميل (متوافقة مع الطابعات الحرارية)
   const handlePrintBarcode = (barcode, productName = '') => {
     if (!barcode) return;
+
+    const escapeHtml = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeName = escapeHtml(productName);
+    const safeBarcode = escapeHtml(barcode);
 
     // توليد SVG للباركود محلياً لتفادي الاعتماد على CDN
     const svgNode = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     try {
       JsBarcode(svgNode, String(barcode), {
         format: 'CODE128',
-        width: 2,
-        height: 60,
+        width: 1.8,
+        height: 45,
         displayValue: false,
         margin: 0,
       });
+      // ضمان وجود viewBox متجاوب للطباعة على الملصقات الحرارية دون قص
+      const svgW = parseFloat(svgNode.getAttribute('width')) || 200;
+      const svgH = parseFloat(svgNode.getAttribute('height')) || 45;
+      if (!svgNode.getAttribute('viewBox')) {
+        svgNode.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+      }
+      svgNode.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     } catch (e) {
       console.error('Barcode generation failed:', e);
     }
@@ -294,51 +312,216 @@ const Products = () => {
 
     // إنشاء نافذة طباعة جديدة
     const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert('يرجى السماح بالنوافذ المنبثقة لطباعة الباركود');
+      return;
+    }
 
-    // إنشاء محتوى HTML للطباعة بدون سكربت/أحداث مضمَّنة (متوافق مع CSP)
+    // إنشاء محتوى HTML للطباعة متوافق مع الطابعات الحرارية (ملصق واحد بدون انقسام على عدة أوراق)
     const printContent = `
       <!DOCTYPE html>
-      <html>
+      <html dir="rtl" lang="ar">
       <head>
         <meta charset="utf-8" />
         <title>طباعة الباركود</title>
+        <style id="page-size-style">
+          @page {
+            margin: 0;
+          }
+        </style>
         <style>
-          body {
-            font-family: Arial, sans-serif;
+          * {
+            box-sizing: border-box;
+          }
+          html, body {
+            font-family: Arial, Tahoma, sans-serif;
             text-align: center;
             margin: 0;
+            padding: 0;
+            background: #f4f6f9;
+            color: #000;
+          }
+          body {
             padding: 20px;
-            background: #f7f7f7;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
           }
           .barcode-container {
-            margin: 20px auto;
-            padding: 10px;
-            border: 1px solid #ddd;
-            display: inline-block;
+            width: 50mm;
+            height: 30mm;
+            padding: 1.5mm 2mm;
+            border: 1px dashed #bbb;
+            border-radius: 4px;
+            background: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1mm;
+            overflow: hidden;
+          }
+          .product-name {
+            font-size: 9pt;
+            font-weight: 700;
+            line-height: 1.1;
+            margin: 0;
+            width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            direction: auto;
+          }
+          .barcode-svg-wrap {
+            width: 100%;
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+          }
+          .barcode-svg-wrap svg {
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            display: block;
+          }
+          .barcode-number {
+            font-size: 8.5pt;
+            font-weight: 600;
+            line-height: 1.05;
+            letter-spacing: 0.6px;
+            margin: 0;
+            font-family: 'Courier New', Courier, monospace;
+            direction: ltr;
+            white-space: nowrap;
+          }
+          .no-print {
+            margin-top: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+          }
+          .size-selector {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+          }
+          .size-selector select {
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            font-size: 13px;
             background: #fff;
           }
-          .product-name { font-size: 16px; font-weight: bold; margin-bottom: 8px; }
-          .barcode-number { margin-top: 10px; font-size: 14px; }
-          .no-print { margin-top: 12px; }
-          .no-print button { margin: 0 4px; }
+          .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+          }
+          .no-print button {
+            padding: 7px 14px;
+            border-radius: 6px;
+            border: 1px solid #d0d7de;
+            background: #fff;
+            color: #0C2C58;
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+          }
+          .no-print button#printBtn {
+            background: #0C2C58;
+            color: #fff;
+            border-color: #0C2C58;
+          }
           @media print {
-            body { margin: 0; padding: 0; background: #fff; }
-            .no-print { display: none; }
+            html, body {
+              margin: 0 !important;
+              padding: 0 !important;
+              width: 100% !important;
+              height: 100% !important;
+              min-height: 0 !important;
+              background: #fff !important;
+              overflow: hidden !important;
+              display: block !important;
+            }
+            .barcode-container {
+              margin: 0 !important;
+              padding: 1.5mm 2mm !important;
+              border: none !important;
+              border-radius: 0 !important;
+              width: 100vw !important;
+              height: 100vh !important;
+              max-width: 100vw !important;
+              max-height: 100vh !important;
+              display: flex !important;
+              flex-direction: column !important;
+              align-items: center !important;
+              justify-content: center !important;
+              gap: 0.8mm !important;
+              overflow: hidden !important;
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+              page-break-after: avoid !important;
+              break-after: avoid !important;
+            }
+            .product-name {
+              font-size: 8.5pt !important;
+              line-height: 1.1 !important;
+            }
+            .barcode-svg-wrap {
+              width: 100% !important;
+              flex: 1 1 auto !important;
+              min-height: 0 !important;
+            }
+            .barcode-svg-wrap svg {
+              width: 100% !important;
+              height: 100% !important;
+              max-width: 100% !important;
+              max-height: 100% !important;
+            }
+            .barcode-number {
+              font-size: 8pt !important;
+              line-height: 1.05 !important;
+            }
+            .no-print {
+              display: none !important;
+            }
           }
         </style>
       </head>
       <body>
         <div id="barcode-to-print" class="barcode-container">
-          ${productName ? `<div class="product-name">${productName}</div>` : ''}
-          ${barcodeSvgMarkup}
-          <div class="barcode-number">${barcode}</div>
+          ${safeName ? `<div class="product-name">${safeName}</div>` : ''}
+          <div class="barcode-svg-wrap">${barcodeSvgMarkup}</div>
+          <div class="barcode-number">${safeBarcode}</div>
         </div>
         <div class="no-print">
-          <button id="printBtn">طباعة</button>
-          <button id="copyBtn">نسخ</button>
-          <button id="pngBtn">تنزيل صورة PNG</button>
-          <button id="pdfBtn">تنزيل PDF</button>
-          <button id="closeBtn">إغلاق</button>
+          <div class="size-selector">
+            <label for="labelSizeSelect">مقاس الملصق:</label>
+            <select id="labelSizeSelect">
+              <option value="auto" selected>تلقائي (حسب إعداد الطابعة)</option>
+              <option value="50mm 30mm">50 × 30 مم</option>
+              <option value="40mm 30mm">40 × 30 مم</option>
+              <option value="40mm 25mm">40 × 25 مم</option>
+              <option value="50mm 25mm">50 × 25 مم</option>
+              <option value="30mm 20mm">30 × 20 مم</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button id="printBtn">طباعة</button>
+            <button id="copyBtn">نسخ</button>
+            <button id="pngBtn">تنزيل صورة PNG</button>
+            <button id="pdfBtn">تنزيل PDF</button>
+            <button id="closeBtn">إغلاق</button>
+          </div>
         </div>
       </body>
       </html>
@@ -357,6 +540,25 @@ const Products = () => {
     const pngBtn = doc.getElementById('pngBtn');
     const pdfBtn = doc.getElementById('pdfBtn');
     const closeBtn = doc.getElementById('closeBtn');
+    const labelSizeSelect = doc.getElementById('labelSizeSelect');
+    const pageSizeStyle = doc.getElementById('page-size-style');
+    const barcodeBox = doc.getElementById('barcode-to-print');
+
+    if (labelSizeSelect && pageSizeStyle && barcodeBox) {
+      labelSizeSelect.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === 'auto') {
+          pageSizeStyle.textContent = '@page { margin: 0; }';
+          barcodeBox.style.width = '50mm';
+          barcodeBox.style.height = '30mm';
+        } else {
+          const [w, h] = val.split(' ');
+          pageSizeStyle.textContent = `@page { size: ${w} ${h}; margin: 0; }`;
+          barcodeBox.style.width = w;
+          barcodeBox.style.height = h;
+        }
+      });
+    }
 
     if (printBtn) {
       printBtn.addEventListener('click', () => {
